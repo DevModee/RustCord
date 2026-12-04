@@ -46,6 +46,22 @@ pub struct Theme {
     pub light: bool,
     /// Code-block highlighting colours (Discord's --text-code-*).
     pub syntax: Syntax,
+    /// Button colours that differ by theme (Discord's --control-*).
+    pub controls: Controls,
+}
+
+/// The theme's share of Discord's button tokens (--control-secondary-* and
+/// --control-critical-secondary-*); the solid brand and red buttons are the
+/// same in every theme.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Controls {
+    /// The grey fill while hovered and while pressed (it's `overlay(0.12)` at rest).
+    pub hover: Color32,
+    pub active: Color32,
+    /// The grey buttons' hairline edge.
+    pub border: Color32,
+    /// The red label of a grey "critical" button (Disable Account).
+    pub critical_text: Color32,
 }
 
 /// Discord's code-block colours (its highlight.js theme, --text-code-*).
@@ -324,6 +340,8 @@ struct Tokens {
     mod_strong: f32,
     notice_bg: u32,
     notice_text: u32,
+    control_border: f32,
+    critical_text: u32,
 }
 
 fn tokens(name: &str) -> Tokens {
@@ -333,21 +351,25 @@ fn tokens(name: &str) -> Tokens {
             lowest: 0xf3f3f4, lower: 0xfbfbfb, low: 0xfbfbfb, surface_high: 0xffffff, surface_higher: 0xffffff,
             chat_input: 0xf7f7f8, text_default: 0x2e2e34, text_muted: 0x6d6f78, text_strong: 0x28282d,
             channels: 0x666872, interactive: 0x595a63, link: 0x006dd4, mod_normal: 0.16, mod_strong: 0.24, notice_bg: 0xc8ffd8, notice_text: 0x00461f,
+            control_border: 0.2, critical_text: 0xb92733,
         },
         "ash" => Tokens {
             lowest: 0x2c2d32, lower: 0x323339, low: 0x36373e, surface_high: 0x393a41, surface_higher: 0x3c3d45,
             chat_input: 0x393a41, text_default: 0xf3f3f4, text_muted: 0xabacb2, text_strong: 0xffffff,
             channels: 0x999aa1, interactive: 0xc5c6ca, link: 0x76aff6, mod_normal: 0.16, mod_strong: 0.2, notice_bg: 0x00431e, notice_text: 0xc1fcd1,
+            control_border: 0.04, critical_text: 0xffa09b,
         },
         "onyx" => Tokens {
             lowest: 0x000000, lower: 0x000000, low: 0x000000, surface_high: 0x0a0a0c, surface_higher: 0x121214,
             chat_input: 0x101013, text_default: 0xd4d5d8, text_muted: 0x81828a, text_strong: 0xdcdcdf,
             channels: 0x7a7b83, interactive: 0x96979e, link: 0x2781e7, mod_normal: 0.2, mod_strong: 0.24, notice_bg: 0x001002, notice_text: 0x7ecb94,
+            control_border: 0.16, critical_text: 0xeb5f5e,
         },
         _ => Tokens {
             lowest: 0x121214, lower: 0x1a1a1e, low: 0x202024, surface_high: 0x242429, surface_higher: 0x28282d,
             chat_input: 0x222327, text_default: 0xefeff1, text_muted: 0x96979e, text_strong: 0xfbfbfb,
             channels: 0x81828a, interactive: 0xabacb2, link: 0x4d96ee, mod_normal: 0.16, mod_strong: 0.2, notice_bg: 0x002b0e, notice_text: 0x99e0ad,
+            control_border: 0.04, critical_text: 0xf87e7a,
         },
     }
 }
@@ -392,6 +414,7 @@ impl Theme {
             overlays: Overlays::default(),
             light: name == "light",
             syntax: Syntax::for_theme(name),
+            controls: Controls { hover: modc(k.mod_normal), active: modc(k.mod_strong), border: modc(k.control_border), critical_text: hex(k.critical_text) },
         }
     }
 
@@ -823,6 +846,9 @@ pub fn install_fonts(ctx: &egui::Context) {
             ("himalaya", "C:\\Windows\\Fonts\\himalaya.ttf", false),
             ("tai-le", "C:\\Windows\\Fonts\\taile.ttf", false),
             ("mongolian-baiti", "C:\\Windows\\Fonts\\monbaiti.ttf", false),
+            // Thai (none of the above has it): Leelawadee UI, which Chrome
+            // picks for Thai on Windows.
+            ("leelawadee-ui", "C:\\Windows\\Fonts\\LeelawUI.ttf", false),
             // Windows 11's catch-all for the rest (𐙚 ᭡ ꪆ ᰔ ᯓ 𖹭); Windows 10 lacks it.
             ("sans-serif-collection", "C:\\Windows\\Fonts\\SansSerifCollection.ttf", false),
         ]
@@ -836,6 +862,12 @@ pub fn install_fonts(ctx: &egui::Context) {
             ("noto-cjk", "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", false),
             ("noto-cjk-arch", "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc", false),
             ("noto-cjk-fedora", "/usr/share/fonts/google-noto-sans-cjk-fonts/NotoSansCJK-Regular.ttc", false),
+            // Thai.
+            ("noto-thai", "/usr/share/fonts/truetype/noto/NotoSansThai-Regular.ttf", false),
+            ("noto-thai-arch", "/usr/share/fonts/noto/NotoSansThai-Regular.ttf", false),
+            ("noto-thai-fedora", "/usr/share/fonts/google-noto/NotoSansThai-Regular.ttf", false),
+            // (Fedora installs the variable font by default.)
+            ("noto-thai-fedora-vf", "/usr/share/fonts/google-noto-vf/NotoSansThai[wght].ttf", false),
         ]
     } else if cfg!(target_os = "macos") {
         // Symbols, Chinese and Japanese (Hiragino Sans GB has kana too) and
@@ -844,6 +876,8 @@ pub fn install_fonts(ctx: &egui::Context) {
             ("apple-symbols", "/System/Library/Fonts/Apple Symbols.ttf", false),
             ("hiragino-sans-gb", "/System/Library/Fonts/Hiragino Sans GB.ttc", false),
             ("apple-sd-gothic-neo", "/System/Library/Fonts/AppleSDGothicNeo.ttc", false),
+            // Thai.
+            ("thonburi", "/System/Library/Fonts/Thonburi.ttc", false),
         ]
     } else {
         &[]
@@ -907,6 +941,11 @@ pub fn install_fonts(ctx: &egui::Context) {
         if let Some(data) = font_file("C:\\Windows\\Fonts\\segoeuib.ttf") {
             fonts.font_data.insert("segoe-ui-bold".into(), data);
             bold.insert(0, "segoe-ui-bold".into());
+        }
+        // Thai in bold; otherwise the regular Leelawadee UI is found first.
+        if let Some(data) = font_file("C:\\Windows\\Fonts\\LeelaUIb.ttf") {
+            fonts.font_data.insert("leelawadee-ui-bold".into(), data.only(thai));
+            bold.insert(0, "leelawadee-ui-bold".into());
         }
         if let Some(data) = font_file("C:\\Windows\\Fonts\\arialbd.ttf") {
             fonts.font_data.insert("arial-rtl-bold".into(), data.only(hebrew_or_arabic));
@@ -992,6 +1031,11 @@ pub fn install_fonts(ctx: &egui::Context) {
 /// Arial, for Hebrew and Arabic only (see `install_fonts`).
 #[cfg(windows)]
 const ARIAL_RTL: &str = "arial-rtl";
+
+/// Thai letters, vowels, tone marks and digits.
+fn thai(c: char) -> bool {
+    matches!(c as u32, 0x0E00..=0x0E7F)
+}
 
 /// Hebrew and Arabic letters, marks, digits and presentation forms.
 fn hebrew_or_arabic(c: char) -> bool {
@@ -1129,10 +1173,6 @@ pub mod icon {
     pub const SETTINGS: &str = "\u{E713}";
     pub const CHECK: &str = "\u{E73E}";
     pub const CLOSE: &str = "\u{E711}";
-    pub const CHROME_MINIMIZE: &str = "\u{E921}";
-    pub const CHROME_MAXIMIZE: &str = "\u{E922}";
-    pub const CHROME_RESTORE: &str = "\u{E923}";
-    pub const CHROME_CLOSE: &str = "\u{E8BB}";
     pub const MAIL: &str = "\u{F1006}";
     pub const SHIELD: &str = "\u{EA18}";
     pub const BACK: &str = "\u{E72B}";

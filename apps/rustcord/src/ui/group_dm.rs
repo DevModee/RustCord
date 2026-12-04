@@ -4,20 +4,34 @@
 
 use super::{paint_avatar, paint_status_dot};
 use crate::app::RustCord;
-use crate::style::{icon, icon_font, medium, rgba};
+use crate::style::{icon, icon_font, medium, overlay, rgba};
 use discord::model::{channel_kind, Id, User};
-use eframe::egui::{self, pos2, vec2, Align2, Color32, CursorIcon, FontId, Key, Margin, Rect, ScrollArea, Sense, Stroke, TextEdit, Ui};
+use eframe::egui::{self, pos2, vec2, Align2, Color32, CursorIcon, FontId, Key, Margin, Modifiers, Rect, ScrollArea, Sense, Stroke, TextEdit, Ui};
 use serde_json::json;
 
 /// Discord's limit: ten people in a group DM, you included.
-const MAX_MEMBERS: usize = 10;
+pub(super) const MAX_MEMBERS: usize = 10;
 /// The owner's crown (`--icon-feedback-warning`, read from the page).
 const CROWN: Color32 = Color32::from_rgb(206, 129, 0);
 const BRAND: Color32 = Color32::from_rgb(0x58, 0x65, 0xf2);
 const BRAND_HOVER: Color32 = Color32::from_rgb(0x47, 0x52, 0xc4);
+const CRITICAL: Color32 = Color32::from_rgb(0xd2, 0x2d, 0x39);
+const CRITICAL_HOVER: Color32 = Color32::from_rgb(0xa9, 0x23, 0x2e);
 /// The dialog's width and the API tag of a new group.
 const DIALOG_W: f32 = 478.0;
+const LEAVE_W: f32 = 440.0;
 const CREATE_TAG: &str = "group-dm-create";
+
+/// The "Leave '<group>'" confirmation dialog while it is up.
+pub struct LeaveGroup {
+    pub channel: Id,
+    pub silent: bool,
+}
+
+/// Discord's title for it (the same shape as Leave Server's).
+fn leave_group_title(name: &str) -> String {
+    format!("Leave '{name}'")
+}
 
 /// The invite dialog while it is up.
 pub struct GroupInvite {
@@ -365,5 +379,115 @@ impl RustCord {
             Some(Err(e)) => self.toast(format!("Couldn't create the group: {e}"), true),
             None => {}
         }
+    }
+
+    /// Open the "Leave '<group>'" confirmation dialog for a group DM.
+    pub fn open_leave_group(&mut self, channel: Id) {
+        if self.store.channels.get(&channel).is_some_and(|c| c.kind == channel_kind::GROUP_DM) {
+            self.group_leave = Some(LeaveGroup { channel, silent: false });
+        }
+    }
+
+    /// Discord's confirmation before leaving a group DM, with its "Leave
+    /// without notifying other members" box.
+    pub fn leave_group_ui(&mut self, ctx: &egui::Context) {
+        let Some(mut dialog) = self.group_leave.take() else { return };
+        let Some(channel) = self.store.channels.get(&dialog.channel).filter(|c| c.kind == channel_kind::GROUP_DM) else {
+            return;
+        };
+        let name = self.store.label(channel);
+        let t = self.theme.clone();
+        let mut cancel = ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
+        let mut confirm = false;
+        cancel |= super::guild_pages::modal_frame(ctx, &t, "leave_group", LEAVE_W, |ui| {
+            let plain = egui::TextFormat {
+                font_id: FontId::proportional(16.0),
+                color: t.header_secondary,
+                line_height: Some(20.0),
+                ..Default::default()
+            };
+            let bold_fmt = egui::TextFormat {
+                font_id: FontId::new(16.0, egui::FontFamily::Name(crate::style::BOLD.into())),
+                ..plain.clone()
+            };
+            let mut job = egui::text::LayoutJob::default();
+            job.append("Are you sure you want to leave ", 0.0, plain.clone());
+            job.append(&name, 0.0, bold_fmt);
+            job.append("? You won't be able to rejoin this group unless you are re-invited.", 0.0, plain);
+            job.wrap.max_width = LEAVE_W - 48.0;
+            let body = ui.fonts(|f| f.layout_job(job));
+            let check_label = ui.painter().layout_no_wrap(
+                "Leave without notifying other members".into(),
+                FontId::proportional(14.0),
+                t.text_normal,
+            );
+            let body_h = body.size().y;
+            let h = 56.0 + body_h + 12.0 + 24.0 + 16.0 + 40.0 + 24.0;
+            let (r, _) = ui.allocate_exact_size(vec2(LEAVE_W, h), Sense::hover());
+            let left = r.left() + 24.0;
+
+            let title_font = super::guild_pages::strong(20.0);
+            let title_text = leave_group_title(&name);
+            let title_elided = super::elide_text_emoji(ui, &title_text, &title_font, LEAVE_W - 24.0 - 56.0);
+            super::paint_text_emoji(ui, ui.painter(), pos2(left, r.top() + 36.0), &title_elided, title_font, t.header_primary);
+
+            let x = Rect::from_min_size(pos2(r.right() - 8.0 - 40.0, r.top() + 8.0), vec2(40.0, 40.0));
+            let xr = ui.interact(x, egui::Id::new("leave_group_close"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+            if xr.hovered() {
+                ui.painter().rect_filled(x, 8.0, t.bg_hover);
+            }
+            ui.painter().text(x.center(), Align2::CENTER_CENTER, icon::CLOSE, icon_font(14.0), if xr.hovered() { t.header_primary } else { t.interactive_normal });
+            cancel |= xr.clicked();
+
+            ui.painter().galley(pos2(left, r.top() + 56.0), body, t.header_secondary);
+
+            let check_w = (24.0 + 8.0 + check_label.size().x).min(LEAVE_W - 48.0);
+            let check_row = Rect::from_min_size(pos2(left, r.top() + 56.0 + body_h + 12.0), vec2(check_w, 24.0));
+            let cr = ui.interact(check_row, egui::Id::new("leave_group_silent"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+            let b = Rect::from_min_size(check_row.min + vec2(2.0, 2.0), vec2(20.0, 20.0));
+            if dialog.silent {
+                ui.painter().rect_filled(b, 4.0, BRAND);
+                let p = |px: f32, py: f32| b.min + vec2(px, py);
+                ui.painter().line_segment([p(5.0, 10.5), p(8.5, 14.0)], Stroke::new(2.0_f32, Color32::WHITE));
+                ui.painter().line_segment([p(8.5, 14.0), p(15.0, 6.5)], Stroke::new(2.0_f32, Color32::WHITE));
+            } else {
+                ui.painter().rect_stroke(b, 4.0, Stroke::new(1.5_f32, t.interactive_normal));
+            }
+            ui.painter().galley(pos2(b.right() + 10.0, check_row.center().y - check_label.size().y / 2.0), check_label, t.text_normal);
+            if cr.clicked() {
+                dialog.silent = !dialog.silent;
+            }
+
+            let bw = (LEAVE_W - 48.0 - 8.0) / 2.0;
+            let no = Rect::from_min_size(pos2(left, r.bottom() - 24.0 - 40.0), vec2(bw, 40.0));
+            let yes = no.translate(vec2(bw + 8.0, 0.0));
+            let nr = ui.interact(no, egui::Id::new("leave_group_cancel"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+            ui.painter().rect(no, 8.0, overlay(if nr.hovered() { 0.2 } else { 0.12 }), Stroke::new(1.0_f32, rgba(151, 151, 159, 10)));
+            ui.painter().text(no.center(), Align2::CENTER_CENTER, "Cancel", medium(16.0), t.header_primary);
+            cancel |= nr.clicked();
+
+            let yr = ui.interact(yes, egui::Id::new("leave_group_ok"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+            let fill = if yr.hovered() { CRITICAL_HOVER } else { CRITICAL };
+            ui.painter().rect(yes, 8.0, fill, Stroke::new(1.0_f32, rgba(255, 255, 255, 20)));
+            ui.painter().text(yes.center(), Align2::CENTER_CENTER, "Leave Group", medium(16.0), Color32::WHITE);
+            confirm |= yr.clicked();
+        });
+        if confirm {
+            log::info!("group dm: leaving {} (silent={})", dialog.channel, dialog.silent);
+            self.backend.send(crate::backend::Command::LeaveGroup { channel: dialog.channel, silent: dialog.silent });
+        } else if !cancel {
+            self.group_leave = Some(dialog);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn leave_title_quotes_group_name() {
+        assert_eq!(leave_group_title("crab rave planning"), "Leave 'crab rave planning'");
+        assert_eq!(leave_group_title("Ferris, Corro"), "Leave 'Ferris, Corro'");
     }
 }

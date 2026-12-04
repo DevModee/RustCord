@@ -60,6 +60,8 @@ FALLBACK = {
     0xE8A7: 'window_launch', 0xEA86: 'puzzle_piece', 0xE8BD: 'chat', 0xE8D6: 'music',
     0xE8B7: 'folder', 0xE7FC: 'game_controller', 0xE77B: 'user_circle', 0xE768: 'play',
     0xE769: 'pause', 0xE74F: 'speaker_x',
+    0xE707: 'pin', 0xE71D: 'apps', 0xE734: 'star', 0xE76B: ('chevron_down', 90),
+    0xE7B3: 'eye',
 }
 
 

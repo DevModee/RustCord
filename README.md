@@ -55,6 +55,9 @@ administrator rights needed.
   `sudo dnf install webkit2gtk4.1` on Fedora, `sudo pacman -S webkit2gtk-4.1` on Arch.
 - Chat, voice calls and everything else work; Go Live screen sharing and the camera are
   Windows-only for now. On a Wayland desktop RustCord runs through XWayland.
+- RustCord has a notification-area icon, and clicking X can leave it running there instead of
+  quitting (System → General → Minimize RustCord to System Tray). KDE, XFCE and Cinnamon show
+  the icon out of the box; on GNOME, install the AppIndicator extension first.
 - New on Linux, so please [report problems](https://github.com/VRonGitHub/RustCord/issues).
   Check your download with `sha256sum -c RustCord-<version>-linux-x86_64.tar.gz.sha256`.
 
@@ -275,6 +278,9 @@ native hooks at the same points instead, and popular plugins are ported to them 
 | MessageLogger | MessageLogger | Keeps deleted messages (red text or overlay) and shows edit history. Ignore lists for users, channels and servers. |
 | ClearURLs | ClearURLs | Strips tracking parameters (`utm_*`, `fbclid`, `si`, Amazon `/ref=`, …) from links before they're sent. Custom rules supported. |
 | MessageSelect | (none) | Hold Ctrl + Shift to select several messages at once. |
+| SilentTyping | SilentTyping | Others don't see "is typing…" from you. |
+| NoReplyMention | NoReplyMention | Replies start with "@" off, so they don't ping the author unless you turn it on. Ignore list for channels. |
+| TextReplace | TextReplace | Your own `find => replace` rules, run on your messages before they're sent (and edits, if you like). |
 
 Plugins are switched on and configured in **⚙ → Rencord Plugins**. A plugin that crashes is
 turned off instead of taking RustCord down.
@@ -334,9 +340,11 @@ are declared with `SettingDef::{bool, text, select}` and RustCord draws their UI
 - **Blending in:** it presents itself to Discord as Discord's own web client, and paces its
   requests like it, because clients that stand out risk being flagged by Discord's anti-spam.
 - **Local data:** so your account opens instantly, a snapshot of it (servers, channels, DMs,
-  friends, read states; never the token) is kept in `%LOCALAPPDATA%\RustCord`, encrypted for
-  your Windows account, and deleted when you log out. On Linux it's in `~/.cache/rustcord`, on
-  macOS in `~/Library/Caches/dev.RustCord.RustCord`, and not encrypted there yet.
+  friends, read states; never the token) and the newest messages of recently opened channels
+  are kept in `%LOCALAPPDATA%\RustCord`, encrypted for your Windows account, and deleted when
+  you log out. On Linux they're in `~/.cache/rustcord`, on macOS in
+  `~/Library/Caches/dev.RustCord.RustCord`, in a folder only your user can open, but not
+  encrypted there yet.
 
 <details>
 <summary><b>Everything RustCord connects to</b></summary>

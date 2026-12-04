@@ -289,7 +289,7 @@ impl RustCord {
     fn zoom_to(&mut self, ctx: &egui::Context, zoom: f32) {
         if (zoom - self.prefs.zoom).abs() > 0.001 {
             self.prefs.zoom = zoom;
-            ctx.set_zoom_factor(zoom);
+            crate::features::apply_zoom(ctx, zoom);
             self.zoom_unsaved = Some(Instant::now());
         }
     }
