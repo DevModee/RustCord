@@ -3711,8 +3711,8 @@ impl RustCord {
         let send = focused && ui.input_mut(|i| !i.modifiers.shift && i.consume_key(Modifiers::NONE, Key::Enter));
         // Appearance → Chat Box → "Show send message button".
         let mut send_clicked = false;
-        // (With the right-click menu or shortcuts modal open, Escape closes that instead.)
-        if focused && !self.shortcuts_open && self.compose.text_menu.is_none() && ui.input(|i| i.key_pressed(Key::Escape)) {
+        // (With the right-click menu open, Escape just closes the menu.)
+        if focused && self.compose.text_menu.is_none() && ui.input(|i| i.key_pressed(Key::Escape)) {
             if self.reply.is_some() {
                 cancel_reply = true;
             } else if self.new_since.is_some_and(|n| n.channel == ch) || self.unread_marker.contains_key(&ch) {

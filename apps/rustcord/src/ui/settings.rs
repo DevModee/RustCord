@@ -452,7 +452,7 @@ fn choice_row(ui: &mut Ui, t: &Theme, id: &str, title: &str, desc: &str, options
 }
 
 /// A keyboard key, as Discord's shortcut list draws it.
-pub(super) fn keycap(ui: &mut Ui, t: &Theme, key: &str) {
+fn keycap(ui: &mut Ui, t: &Theme, key: &str) {
     let g = ui.painter().layout_no_wrap(key.to_string(), strong(12.0), t.header_primary);
     let (rect, _) = ui.allocate_exact_size(vec2(g.size().x + 16.0, 26.0), Sense::hover());
     ui.painter().rect_filled(rect, 5.0, overlay(0.16));
@@ -2686,24 +2686,23 @@ impl RustCord {
         self.ptt_shortcut_row(ui, t);
 
         section(ui, t, 1, "Default Keybinds");
-        let help_hint = super::shortcuts::shortcut_hint(&[super::shortcuts::KeyToken::Cmd, super::shortcuts::KeyToken::Literal("/")]);
-        let help_note = format!("RustCord's built-in keyboard shortcuts. Press {help_hint} anywhere to view this list.");
-        note(ui, t, help_note.as_str());
-        let macos = cfg!(target_os = "macos");
-        for group in super::shortcuts::SHORTCUT_GROUPS {
-            let visible: Vec<&super::shortcuts::ShortcutEntry> = group.entries.iter().filter(|e| e.is_visible(macos)).collect();
-            if visible.is_empty() {
-                continue;
-            }
-            subheading(ui, t, group.name);
-            for entry in visible {
+        use super::shortcuts::{groups, hint, key_text, COMBOS_TOGGLE, MAC};
+        note(ui, t, &format!("RustCord's built-in keyboard shortcuts. {} shows them anywhere.", hint(COMBOS_TOGGLE, MAC)));
+        for (name, list) in groups(MAC) {
+            subheading(ui, t, name);
+            for s in list {
                 ui.horizontal(|ui| {
                     ui.set_height(36.0);
-                    ui.label(RichText::new(entry.label).size(16.0).color(t.text_normal));
+                    ui.label(RichText::new(s.label).size(16.0).color(t.text_normal));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
-                        for k in entry.keys.iter().rev() {
-                            keycap(ui, t, super::shortcuts::keycap_label(*k, macos));
+                        for (i, combo) in s.combos.iter().rev().enumerate() {
+                            if i > 0 {
+                                ui.add_space(8.0);
+                            }
+                            for &k in combo.iter().rev() {
+                                keycap(ui, t, key_text(k, MAC));
+                            }
                         }
                     });
                 });

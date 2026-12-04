@@ -858,7 +858,7 @@ impl RustCord {
         let now = ctx.input(|i| i.time);
         self.ss_poll(&mut st);
         let mut acts = Vec::new();
-        if !self.shortcuts_open && ctx.input(|i| i.key_pressed(Key::Escape)) && !ctx.memory(|m| m.any_popup_open()) {
+        if ctx.input(|i| i.key_pressed(Key::Escape)) && !ctx.memory(|m| m.any_popup_open()) {
             if st.modal.is_some() {
                 st.modal = None;
             } else if st.tag_ui.colors_open {

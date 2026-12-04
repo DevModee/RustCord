@@ -168,6 +168,8 @@ pub struct RustCord {
     pub restore_nav: Option<(Option<Id>, Option<Id>)>,
     /// nav.json has changes to write (since when).
     pub nav_dirty: std::cell::Cell<Option<Instant>>,
+    /// A keyboard zoom not written to prefs.json yet (since when).
+    pub zoom_unsaved: Option<Instant>,
 
     pub drafts: HashMap<Id, String>,
     pub reply: Option<ReplyTarget>,
@@ -583,6 +585,7 @@ impl RustCord {
             scroll_restore: Default::default(),
             restore_nav: nav.as_ref().map(|n| (n.guild, n.channel)),
             nav_dirty: Default::default(),
+            zoom_unsaved: None,
             drafts: HashMap::new(),
             reply: None,
             last_typing_sent: None,
@@ -3730,6 +3733,9 @@ impl eframe::App for RustCord {
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.save_nav();
+        if self.zoom_unsaved.take().is_some() {
+            self.save_prefs();
+        }
     }
 
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
@@ -3832,7 +3838,7 @@ impl eframe::App for RustCord {
         self.manage_captcha(ctx, frame);
         self.manage_players(ctx, frame);
         self.settings_window(ctx);
-        self.shortcuts_modal_ui(ctx);
+        self.keyboard_combos_ui(ctx);
         self.request_log_ui(ctx);
         self.spam_warnings_ui(ctx);
         self.leaving_ui(ctx);

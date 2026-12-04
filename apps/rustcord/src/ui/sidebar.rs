@@ -920,8 +920,7 @@ impl RustCord {
                         let fill = crate::style::rgba(148, 148, 156, if b.hovered() { 51 } else { 31 });
                         ui.painter().rect(r, 8.0, fill, Stroke::new(1.0_f32, crate::style::rgba(153, 153, 153, 10)));
                         ui.painter().text(r.center(), Align2::CENTER_CENTER, "Find or start a conversation", crate::style::medium(14.0), t.header_primary);
-                        let hint = super::shortcuts::shortcut_hint(&[super::shortcuts::KeyToken::Cmd, super::shortcuts::KeyToken::Literal("K")]);
-                        open_switcher = b.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(format!("Quick Switcher ({hint})")).clicked();
+                        open_switcher = b.clicked();
                     } else if real_guild.is_some() {
                         // Server name with its chevron (Discord's server menu), then
                         // "Invite People" on the right, like Discord's refreshed header.
@@ -1966,8 +1965,7 @@ impl RustCord {
         let b = ui.interact(g, ui.id().with("panel_settings"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
         ui.painter().rect_filled(g, 8.0, fill(false, b.hovered()));
         super::paint_icon(ui.painter(), Rect::from_center_size(g.center(), vec2(20.0, 20.0)), icon::SETTINGS, icon_c(b.hovered()));
-        let settings_hint = super::shortcuts::shortcut_hint(&[super::shortcuts::KeyToken::Cmd, super::shortcuts::KeyToken::Literal(",")]);
-        let open_settings = b.on_hover_text(format!("User Settings ({settings_hint})")).clicked();
+        let open_settings = b.on_hover_text("User Settings").clicked();
         if let Some((kind, anchor)) = menu_toggle {
             self.toggle_voice_menu(kind, anchor);
         }
