@@ -1787,7 +1787,7 @@ impl RustCord {
         let is_group = chan.kind == channel_kind::GROUP_DM;
         let person = (!is_group).then(|| chan.recipients.first().cloned()).flatten();
         let last_msg = chan.last_message_id;
-        let can_invite = is_group && chan.recipients.len() + 1 < 10;
+        let can_invite = is_group && chan.recipients.len() + 1 < super::group_dm::MAX_MEMBERS;
         let unread = self.store.is_unread(id);
         let nickname_row = person.as_ref().and_then(|u| self.friend_nickname_row(u.id));
         let mut pick: Option<u8> = None;

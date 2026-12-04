@@ -10,7 +10,7 @@ use eframe::egui::{self, pos2, vec2, Align2, Color32, CursorIcon, FontId, Key, M
 use serde_json::json;
 
 /// Discord's limit: ten people in a group DM, you included.
-const MAX_MEMBERS: usize = 10;
+pub(super) const MAX_MEMBERS: usize = 10;
 /// The owner's crown (`--icon-feedback-warning`, read from the page).
 const CROWN: Color32 = Color32::from_rgb(206, 129, 0);
 const BRAND: Color32 = Color32::from_rgb(0x58, 0x65, 0xf2);
@@ -28,8 +28,9 @@ pub struct LeaveGroup {
     pub silent: bool,
 }
 
+/// Discord's title for it (the same shape as Leave Server's).
 fn leave_group_title(name: &str) -> String {
-    format!("Leave '{name}'?")
+    format!("Leave '{name}'")
 }
 
 /// The invite dialog while it is up.
@@ -387,8 +388,8 @@ impl RustCord {
         }
     }
 
-    /// Confirmation modal before leaving a group DM, with a "Leave silently"
-    /// option matching Discord and `leaving.rs`.
+    /// Discord's confirmation before leaving a group DM, with its "Leave
+    /// without notifying other members" box.
     pub fn leave_group_ui(&mut self, ctx: &egui::Context) {
         let Some(mut dialog) = self.group_leave.take() else { return };
         let Some(channel) = self.store.channels.get(&dialog.channel).filter(|c| c.kind == channel_kind::GROUP_DM) else {
@@ -416,7 +417,7 @@ impl RustCord {
             job.wrap.max_width = LEAVE_W - 48.0;
             let body = ui.fonts(|f| f.layout_job(job));
             let check_label = ui.painter().layout_no_wrap(
-                "Leave silently (don't notify other members)".into(),
+                "Leave without notifying other members".into(),
                 FontId::proportional(14.0),
                 t.text_normal,
             );
@@ -486,7 +487,7 @@ mod tests {
 
     #[test]
     fn leave_title_quotes_group_name() {
-        assert_eq!(leave_group_title("crab rave planning"), "Leave 'crab rave planning'?");
-        assert_eq!(leave_group_title("Ferris, Corro"), "Leave 'Ferris, Corro'?");
+        assert_eq!(leave_group_title("crab rave planning"), "Leave 'crab rave planning'");
+        assert_eq!(leave_group_title("Ferris, Corro"), "Leave 'Ferris, Corro'");
     }
 }
