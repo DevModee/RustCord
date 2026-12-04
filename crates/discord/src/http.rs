@@ -68,6 +68,11 @@ fn log_path(path: &str) -> &str {
     path.split('?').next().unwrap_or(path)
 }
 
+/// Endpoint path for closing a DM or leaving a group DM.
+pub fn leave_group_path(channel: Id, silent: bool) -> String {
+    format!("/channels/{channel}?silent={silent}")
+}
+
 /// A file on disk as a request body, read a piece at a time while it is sent.
 fn file_body(path: std::path::PathBuf) -> reqwest::Body {
     use tokio::io::AsyncReadExt;
@@ -666,6 +671,12 @@ impl Http {
         Ok(())
     }
 
+    /// Close a DM or leave a group DM (`silent`: suppress the leave system message).
+    pub async fn leave_group(&self, channel: Id, silent: bool) -> Result<()> {
+        self.request(Method::DELETE, &leave_group_path(channel, silent), None).await?;
+        Ok(())
+    }
+
     /// Create a channel or category (`kind` 0 text, 2 voice, 4 category).
     pub async fn create_channel(&self, guild: Id, body: Value) -> Result<Value> {
         self.request(Method::POST, &format!("/guilds/{guild}/channels"), Some(body)).await
@@ -1088,6 +1099,12 @@ mod tests {
     fn logged_paths_have_no_query() {
         assert_eq!(log_path("/guilds/1/messages/search?content=private%20words"), "/guilds/1/messages/search");
         assert_eq!(log_path("/users/@me"), "/users/@me");
+    }
+
+    #[test]
+    fn leave_group_path_formats_silent_flag() {
+        assert_eq!(leave_group_path(Id(42), false), "/channels/42?silent=false");
+        assert_eq!(leave_group_path(Id(42), true), "/channels/42?silent=true");
     }
 
     #[test]

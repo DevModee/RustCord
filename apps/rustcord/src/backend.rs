@@ -84,6 +84,8 @@ pub enum Command {
     SendInvite { user: Id, dm: Option<Id>, content: String, nonce: String },
     GuildSettings { guild: Id, patch: serde_json::Value },
     LeaveGuild(Id),
+    /// Leave a group DM (or close a DM); `silent` suppresses the system leave message.
+    LeaveGroup { channel: Id, silent: bool },
     /// Accept (true) / ignore a message request.
     AnswerRequest { channel: Id, accept: bool },
     FetchRequestPreviews(Vec<Id>),
@@ -226,6 +228,8 @@ pub enum Event {
     Ignored { user: Id, on: bool, result: Result<(), String> },
     /// Something worked: tell the user.
     Info(String),
+    /// Left a group DM (REST succeeded; gateway `CHANNEL_DELETE` may also follow).
+    GroupLeft(Id),
     /// First message of each message request.
     RequestPreviews(Vec<(Id, Message)>),
     /// A friend request by username: Ok(name) or why not.
@@ -1474,6 +1478,15 @@ async fn run(mut rx: UnboundedReceiver<Command>, base: Emitter) {
                 tokio::spawn(async move {
                     if let Err(e) = http.leave_guild(guild).await {
                         em.emit(Event::Error(format!("Couldn't leave the server: {e:#}")));
+                    }
+                });
+            }
+            Command::LeaveGroup { channel, silent } => {
+                let (http, em) = (http.clone(), em.clone());
+                tokio::spawn(async move {
+                    match http.leave_group(channel, silent).await {
+                        Ok(()) => em.emit(Event::GroupLeft(channel)),
+                        Err(e) => em.emit(Event::Error(format!("Couldn't leave the group: {e:#}"))),
                     }
                 });
             }
