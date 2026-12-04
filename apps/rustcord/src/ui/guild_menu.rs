@@ -132,6 +132,7 @@ impl RustCord {
     pub fn open_guild_menu(&mut self, guild: Id, at: Pos2) {
         self.server_menu = None;
         self.channel_menu = None;
+        self.dm_menu = None;
         self.guild_menu = Some((guild, at, self.ctx.cumulative_pass_nr()));
         self.ctx.data_mut(|d| d.remove::<Vec<usize>>(sub_path_id()));
     }

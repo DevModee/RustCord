@@ -410,12 +410,14 @@ impl RustCord {
         self.update_confirm_ui(ctx);
         self.friend_nickname_ui(ctx);
         self.group_invite_ui(ctx);
+        self.leave_group_ui(ctx);
         self.bot_modal_ui(ctx);
         self.threads_popout_ui(ctx);
         self.inbox_popout(ctx);
         self.context_menu_ui(ctx);
         self.moderation_ui(ctx);
         self.guild_dialog_ui(ctx);
+        self.dm_menu_ui(ctx);
         self.app_directory_ui(ctx);
         self.compose_tick();
         self.plus_menu_ui(ctx);
