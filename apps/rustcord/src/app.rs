@@ -2851,10 +2851,13 @@ impl RustCord {
 
     pub fn start_reply(&mut self, channel: Id, msg: Id) {
         let Some(m) = self.store.message(channel, msg) else { return };
-        // Like Discord: replies ping the author, except when it's yourself.
+        // Like Discord: replies ping the author, except when it's yourself
+        // (or a plugin such as NoReplyMention starts them with "@" off).
         let mine = Some(m.author.id) == self.store.me_id();
-        let author = self.store.nick_in(None, Some(channel), m.author.id).unwrap_or_else(|| m.display_name().to_string());
-        self.reply = Some(ReplyTarget { channel, msg, author, mention: !mine });
+        let author_id = m.author.id;
+        let author = self.store.nick_in(None, Some(channel), author_id).unwrap_or_else(|| m.display_name().to_string());
+        let mention = !mine && self.rencord.reply_mention(channel, author_id);
+        self.reply = Some(ReplyTarget { channel, msg, author, mention });
         self.ctx.memory_mut(|mem| mem.request_focus(egui::Id::new(("composer", channel.0))));
     }
 

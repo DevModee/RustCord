@@ -59,7 +59,7 @@ impl Plugin for TextReplace {
             SettingDef::text(
                 "rules",
                 "Replacement rules",
-                "One per line: `find => replace`. Blank lines and `//` comments are ignored.",
+                "One per line: `find => replace`. Blank lines and `//` comments are ignored. Rules see mentions and custom emoji as `<@id>` / `<:name:id>`, so a rule that matches digits can break them.",
                 "shrug => ¯\\_(ツ)_/¯",
                 true,
             ),
