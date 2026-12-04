@@ -274,6 +274,8 @@ pub struct RustCord {
     pub show_group_members: bool,
     /// The "Invite to Group DM" / "Add Friends to DM" dialog.
     pub group_invite: Option<crate::ui::group_dm::GroupInvite>,
+    /// The "Leave '<group>'" confirmation dialog.
+    pub group_leave: Option<crate::ui::group_dm::LeaveGroup>,
     /// People being added to a group DM, until Discord answers.
     pub group_adds: Vec<Id>,
     /// How many 100-member windows we've subscribed to, per channel.
@@ -641,6 +643,7 @@ impl RustCord {
             show_members: true,
             show_group_members: true,
             group_invite: None,
+            group_leave: None,
             group_adds: Vec::new(),
             member_windows: HashMap::new(),
             pins: None,
@@ -1055,6 +1058,8 @@ impl RustCord {
         self.switcher = None;
         self.friend_menu = None;
         self.dm_menu = None;
+        self.group_invite = None;
+        self.group_leave = None;
         self.badge_window = None;
         self.badges_view = None;
         self.search = None;
@@ -1354,6 +1359,7 @@ impl RustCord {
                 }
             }
             Event::Info(text) => self.toast(text, false),
+            Event::GroupLeft(channel) => self.remove_channel_and_navigate(channel, None),
             Event::Apps(apps) => {
                 for a in apps {
                     self.apps.insert(a.id, a);
@@ -1641,12 +1647,9 @@ impl RustCord {
             "CHANNEL_RECIPIENT_ADD" => self.store.group_recipient(&d, true),
             "CHANNEL_RECIPIENT_REMOVE" => self.store.group_recipient(&d, false),
             "CHANNEL_DELETE" | "THREAD_DELETE" => {
-                // An open thread that was deleted: back to its channel.
-                let id = Id::from_value(&d["id"]);
-                if id.is_some() && id == self.current_channel && d["parent_id"].is_string() {
-                    self.select_channel(Id::from_value(&d["parent_id"]));
+                if let Some(id) = Id::from_value(&d["id"]) {
+                    self.remove_channel_and_navigate(id, Id::from_value(&d["parent_id"]));
                 }
-                self.store.remove_channel(&d)
             }
             "THREAD_LIST_SYNC" => self.store.thread_list_sync(&d),
             "THREAD_MEMBERS_UPDATE" => self.store.thread_members_update(&d),
@@ -1941,6 +1944,83 @@ impl RustCord {
             self.store_page = None;
             self.pins = None;
             self.subscribe_members(c);
+        }
+    }
+
+    /// Remove a deleted or left channel from local state and navigate away if
+    /// it was currently open.
+    pub fn remove_channel_and_navigate(&mut self, id: Id, parent_id: Option<Id>) {
+        let was_open = self.current_channel == Some(id);
+        let removed_kind = self.store.channels.get(&id).map(|c| c.kind);
+        self.store.remove_channel_by_id(id);
+        self.drafts.remove(&id);
+        self.uploads.remove(&id);
+        self.unread_marker.remove(&id);
+        self.calls.remove(&id);
+        self.dismissed_calls.remove(&id);
+        self.member_windows.remove(&id);
+        self.request_previews.remove(&id);
+        self.last_channel.retain(|_, ch| *ch != id);
+        self.scroll_marks.borrow_mut().remove(&id);
+        if self.scroll_restore.get().is_some_and(|(ch, ..)| ch == id) {
+            self.scroll_restore.set(None);
+        }
+        if self.reply.as_ref().is_some_and(|r| r.channel == id) {
+            self.reply = None;
+        }
+        if self.editing.as_ref().is_some_and(|e| e.channel == id) {
+            self.editing = None;
+        }
+        if self.context_menu.is_some_and(|m| m.channel == id) {
+            self.context_menu = None;
+        }
+        if self.dm_menu.is_some_and(|(ch, _, _)| ch == id) {
+            self.dm_menu = None;
+        }
+        if self.channel_menu.is_some_and(|(ch, _, _)| ch == id) {
+            self.channel_menu = None;
+        }
+        if self.group_invite_open(id) {
+            self.group_invite = None;
+        }
+        if self.group_leave.as_ref().is_some_and(|d| d.channel == id) {
+            self.group_leave = None;
+        }
+        if self.pins.as_ref().is_some_and(|p| p.0 == id) {
+            self.pins = None;
+        }
+        if self.new_since.is_some_and(|n| n.channel == id) {
+            self.new_since = None;
+        }
+        if self.ring_when_connected == Some(id) {
+            self.ring_when_connected = None;
+        }
+        if self.camera_when_connected == Some(id) {
+            self.camera_when_connected = None;
+        }
+        if self.call_check == Some(id) {
+            self.call_check = None;
+        }
+        if self.voice.as_ref().is_some_and(|v| v.channel == id) {
+            self.leave_voice();
+        }
+        if was_open {
+            let thread_parent = parent_id.filter(|p| {
+                removed_kind.is_none_or(discord::model::channel_kind::is_thread)
+                    && self.store.channels.get(p).is_some_and(|c| c.kind != discord::model::channel_kind::GUILD_CATEGORY)
+            });
+            if let Some(parent) = thread_parent {
+                self.select_channel(Some(parent));
+            } else if let Some(guild) = self.current_guild {
+                let next = self.store.first_text_channel(Some(guild));
+                self.select_channel(next);
+            } else {
+                self.select_channel(None);
+                self.search = None;
+                self.friends_open = true;
+                self.requests_open = false;
+                self.store_page = None;
+            }
         }
     }
 
