@@ -351,6 +351,7 @@ impl RustCord {
                                 ui.label(RichText::new(icon::SEARCH).font(icon_font(15.0)).color(t.text_muted));
                                 ui.add_space(4.0);
                                 let field = egui::TextEdit::singleline(&mut self.friends_search)
+                                    .id(egui::Id::new("friends_search_edit"))
                                     .frame(false)
                                     .hint_text(RichText::new("Search").color(t.text_muted))
                                     .font(FontId::proportional(16.0))
