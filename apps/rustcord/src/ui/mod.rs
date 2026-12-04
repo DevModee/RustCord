@@ -31,6 +31,7 @@ pub mod tag_badges;
 pub mod tag_adopt;
 mod settings;
 mod settings_icons;
+mod shortcuts;
 mod brand_icons;
 mod sidebar;
 mod typing_fx;

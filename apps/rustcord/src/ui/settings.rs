@@ -452,7 +452,7 @@ fn choice_row(ui: &mut Ui, t: &Theme, id: &str, title: &str, desc: &str, options
 }
 
 /// A keyboard key, as Discord's shortcut list draws it.
-fn keycap(ui: &mut Ui, t: &Theme, key: &str) {
+pub(super) fn keycap(ui: &mut Ui, t: &Theme, key: &str) {
     let g = ui.painter().layout_no_wrap(key.to_string(), strong(12.0), t.header_primary);
     let (rect, _) = ui.allocate_exact_size(vec2(g.size().x + 16.0, 26.0), Sense::hover());
     ui.painter().rect_filled(rect, 5.0, overlay(0.16));
@@ -650,7 +650,7 @@ impl RustCord {
     }
 
     /// Save the RustCord-only preferences and apply them.
-    pub(super) fn save_prefs(&self) {
+    pub(crate) fn save_prefs(&self) {
         crate::features::save_prefs(self.config_dir.as_deref(), &self.prefs);
         crate::features::apply_prefs(&self.ctx, &self.prefs);
     }
@@ -696,8 +696,8 @@ impl RustCord {
         self.api_get_once("us:connections", "/users/@me/connections");
         let t = self.theme.clone();
         let screen = ctx.screen_rect();
-        // (A Connections dialog takes Escape and outside clicks itself.)
-        let dialog = super::connections::dialog_open(ctx);
+        // (A Connections or Keyboard Shortcuts dialog takes Escape and outside clicks itself.)
+        let dialog = super::connections::dialog_open(ctx) || self.shortcuts_open;
         let mut close = !dialog && ctx.input(|i| i.key_pressed(Key::Escape));
         // Dimmed app behind.
         egui::Area::new(egui::Id::new("settings_bg")).order(Order::Foreground).fixed_pos(screen.min).show(ctx, |ui| {
@@ -764,7 +764,14 @@ impl RustCord {
             ui.painter().text(pos2(search_rect.left() + 18.0, search_rect.center().y), Align2::CENTER_CENTER, icon::SEARCH, icon_font(15.0), t.interactive_normal);
             let mut query: String = ui.data(|d| d.get_temp(search_id)).unwrap_or_default();
             let mut qui = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(pos2(search_rect.left() + 34.0, search_rect.top()), search_rect.max - vec2(8.0, 0.0))).layout(Layout::left_to_right(Align::Center)));
-            qui.add(TextEdit::singleline(&mut query).frame(false).hint_text(RichText::new("Search").color(t.text_muted)).font(FontId::proportional(16.0)).desired_width(f32::INFINITY));
+            qui.add(
+                TextEdit::singleline(&mut query)
+                    .id(egui::Id::new("settings_search_edit"))
+                    .frame(false)
+                    .hint_text(RichText::new("Search").color(t.text_muted))
+                    .font(FontId::proportional(16.0))
+                    .desired_width(f32::INFINITY),
+            );
             ui.data_mut(|d| d.insert_temp(search_id, query.clone()));
             let q = query.trim().to_lowercase();
 
@@ -934,14 +941,18 @@ impl RustCord {
             }
         });
         if close {
-            self.settings_open = false;
-            ctx.data_mut(|d| {
-                d.remove::<String>(search_id);
-                d.remove::<bool>(egui::Id::new("settings_ptt_recording"));
-            });
-            // (Anything typed for an account change is forgotten.)
-            self.account_edit = Default::default();
+            self.close_settings(ctx);
         }
+    }
+
+    pub(crate) fn close_settings(&mut self, ctx: &egui::Context) {
+        self.settings_open = false;
+        ctx.data_mut(|d| {
+            d.remove::<String>(egui::Id::new("settings_search"));
+            d.remove::<bool>(egui::Id::new("settings_ptt_recording"));
+        });
+        // (Anything typed for an account change is forgotten.)
+        self.account_edit = Default::default();
     }
 
     /// Open another page of settings (a "Related Settings" card).
@@ -2675,39 +2686,24 @@ impl RustCord {
         self.ptt_shortcut_row(ui, t);
 
         section(ui, t, 1, "Default Keybinds");
-        note(ui, t, "RustCord's built-in keyboard shortcuts.");
-        let groups: &[(&str, &[(&str, &[&str])])] = &[
-            (
-                "Chat",
-                &[
-                    ("Send message", &["ENTER"]),
-                    ("New line", &["SHIFT", "ENTER"]),
-                    ("Mark channel as read / cancel a reply", &["ESC"]),
-                    ("Pick from a mention, emoji or command list", &["TAB"]),
-                    ("Move in a mention, emoji or command list", &["↑", "↓"]),
-                ],
-            ),
-            (
-                "Messages",
-                &[
-                    ("Save an edit", &["ENTER"]),
-                    ("Cancel an edit", &["ESC"]),
-                    ("Select messages (MessageSelect plugin)", &["CTRL", "SHIFT", "CLICK"]),
-                    ("Copy the selected messages", &["CTRL", "C"]),
-                ],
-            ),
-            ("Miscellaneous", &[("Close a window or menu", &["ESC"]), ("Reload RustCord", &["CTRL", "R"])]),
-        ];
-        for (name, rows) in groups {
-            subheading(ui, t, name);
-            for (what, keys) in rows.iter() {
+        let help_hint = super::shortcuts::shortcut_hint(&[super::shortcuts::KeyToken::Cmd, super::shortcuts::KeyToken::Literal("/")]);
+        let help_note = format!("RustCord's built-in keyboard shortcuts. Press {help_hint} anywhere to view this list.");
+        note(ui, t, help_note.as_str());
+        let macos = cfg!(target_os = "macos");
+        for group in super::shortcuts::SHORTCUT_GROUPS {
+            let visible: Vec<&super::shortcuts::ShortcutEntry> = group.entries.iter().filter(|e| e.is_visible(macos)).collect();
+            if visible.is_empty() {
+                continue;
+            }
+            subheading(ui, t, group.name);
+            for entry in visible {
                 ui.horizontal(|ui| {
                     ui.set_height(36.0);
-                    ui.label(RichText::new(*what).size(16.0).color(t.text_normal));
+                    ui.label(RichText::new(entry.label).size(16.0).color(t.text_normal));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
-                        for k in keys.iter().rev() {
-                            keycap(ui, t, k);
+                        for k in entry.keys.iter().rev() {
+                            keycap(ui, t, super::shortcuts::keycap_label(*k, macos));
                         }
                     });
                 });
